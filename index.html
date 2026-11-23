@@ -228,6 +228,8 @@ button.deck-select{cursor:pointer;text-align:left;white-space:nowrap;overflow:hi
      and choice buttons look like they only took up half the screen width. */
   .fields-row{flex-direction:column;flex-wrap:nowrap;align-items:stretch;}
   .field{flex-basis:auto;min-width:0;max-width:100%;}
+  /* the question line: 2.35rem wraps long phrases into 3-4 lines on a phone */
+  .ruword{font-size:1.6rem;}
 }
 @media (min-width:481px){
   /* A conjugation card always has exactly 6 fields, which already wrap
@@ -924,8 +926,11 @@ var STORE_KEY = "frTrainerState_v5";
 // answered cleanly just now could get stamped due "today" instead of
 // tomorrow (then look stuck/repeating). Build today's string from local
 // date parts instead, so both always agree on the same calendar day.
+// The trainer's day ends at 3 a.m., not midnight: a session that runs past
+// 00:00 still counts as the evening's day (its words, its error review).
+var DAY_START_HOUR = 3;
 var todayStr = function(){
-  var d = new Date();
+  var d = new Date(Date.now() - DAY_START_HOUR*3600*1000);
   var mm = String(d.getMonth()+1).padStart(2,"0");
   var dd = String(d.getDate()).padStart(2,"0");
   return d.getFullYear()+"-"+mm+"-"+dd;
@@ -1750,6 +1755,11 @@ function wordKind(deck, w){
   if(deck.kind!=="cloze" && isClozeWord(w)) return "cloze";
   return deck.kind;
 }
+// A word-kind entry may carry its feminine form as word[2] ("sûr",
+// "уверенный / уверенная", "sûre"): the card then asks for both genders in
+// two fields. Progress stays keyed on word[0], so adding the form later
+// keeps the word's box.
+function isGenderPair(e){ return e.kind==="word" && typeof e.word[2]==="string" && e.word[2]!==""; }
 
 function enabledDeckIds(){
   var f = state.langFilter;
@@ -1798,6 +1808,7 @@ function requiredFields(e){
   if(e.kind==="number") return e.word[0]===e.word[1] ? ["a"] : ["a","b"];
   // A form left empty (e.g. no imperative for "умирать") is simply not asked.
   if(e.kind==="conjug") return conjugFields(e.deckId).filter(function(f){ return !!e.word[1][conjugIdx(e.deckId, f)]; });
+  if(isGenderPair(e)) return ["a","b"];
   return ["a"];
 }
 
@@ -1809,6 +1820,7 @@ function fieldAnswer(e, field){
   if(e.kind==="verb" || e.kind==="number") return field==="a" ? e.word[0] : e.word[1];
   if(e.kind==="cloze") return e.word[1];
   if(e.kind==="conjug") return e.word[1][conjugIdx(e.deckId, field)];
+  if(isGenderPair(e)) return field==="a" ? e.word[0] : e.word[2];
   return e.direction==="ru2fr" ? e.word[0] : e.word[1];
 }
 function fieldLabel(e, field){
@@ -1824,6 +1836,7 @@ function fieldLabel(e, field){
   }
   if(e.kind==="cloze") return "Пропуск";
   if(e.kind==="conjug") return conjugPron(e, field).label;
+  if(isGenderPair(e)) return field==="a" ? "Мужской род" : "Женский род";
   return e.direction==="ru2fr" ? capitalize(deckLang(e).name) : "Русский";
 }
 // Desktop-only: the per-person Russian gloss shown next to the pronoun on a
@@ -1844,6 +1857,7 @@ function answerIsFrench(e, field){
   if(e.kind==="number") return true;
   if(e.kind==="cloze") return true;
   if(e.kind==="conjug") return true;
+  if(isGenderPair(e)) return true;
   return e.direction==="ru2fr";
 }
 // The audio is always the French side, even when the field she just typed
@@ -1854,7 +1868,7 @@ function answerIsFrench(e, field){
 // not read aloud, so strip it before handing text to the speech synthesizer.
 function stripEmoji(s){ return s.replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, "").trim(); }
 function frenchAudioFor(e, field){
-  if(e.kind==="verb" || e.kind==="number") return fieldAnswer(e, field);
+  if(e.kind==="verb" || e.kind==="number" || isGenderPair(e)) return fieldAnswer(e, field);
   // Most cloze prompts are "phrase with ___" — speak it filled in. A few
   // ("de + le = ?") have no blank to fill, so just speak the answer. A deck
   // can opt out of the full-sentence reading (e.g. comparatifs-ch, where the
@@ -2349,6 +2363,7 @@ function distractorsFor(entry, field, correctAnswer){
     if(w===entry.word) return;
     var val = (entry.kind==="verb" || entry.kind==="number")
       ? (field==="a" ? w[0] : w[1])
+      : isGenderPair(entry) ? (field==="b" && typeof w[2]==="string" && w[2] ? w[2] : w[0])
       : (entry.direction==="ru2fr" ? w[0] : w[1]);
     var n = normalize(val);
     if(n===correctNorm || seen[n]) return;
@@ -2937,16 +2952,36 @@ function isMobileLayout(){ return window.matchMedia("(max-width:480px)").matches
 function focusField(el){
   if(!el) return;
   if(isMobileLayout()){
-    el.focus();
-    // "center" measures against the full layout viewport, which doesn't
-    // know the on-screen keyboard is about to cover its bottom half — that
-    // centered the field too low once the keyboard actually opened.
-    // "nearest" only scrolls the minimum needed to bring it into view at
-    // all, so it doesn't fight the keyboard's own resize.
-    setTimeout(function(){ el.scrollIntoView({block:"nearest", behavior:"smooth"}); }, 50);
+    el.focus({preventScroll:true});
+    // The browser's own focus scroll (and the old scrollIntoView "nearest")
+    // only cared about the input box, so a 3-line question or the field's
+    // label ("nous") ended up above the screen edge. Instead, once the
+    // keyboard has opened, scroll so the whole field block (label + input)
+    // sits in what's left above the keyboard, and keep the question in view
+    // too whenever it still fits.
+    var done = false;
+    var go = function(){ if(done) return; done = true; revealField(el); };
+    if(window.visualViewport) window.visualViewport.addEventListener("resize", function h(){
+      window.visualViewport.removeEventListener("resize", h);
+      setTimeout(go, 60);
+    });
+    setTimeout(go, 400);
   } else {
     el.focus({preventScroll:true});
   }
+}
+
+function revealField(el){
+  var block = el.closest(".field") || el;
+  var vv = window.visualViewport;
+  var visH = vv ? vv.height : window.innerHeight;
+  var y = window.scrollY, m = 12;
+  var r = block.getBoundingClientRect();
+  var cardTop = cardArea.getBoundingClientRect().top + y;
+  var lo = r.bottom + y + m - visH;   // least scroll that shows the field's bottom
+  var hi = r.top + y - m;             // most scroll that still shows its label
+  var target = Math.min(Math.max(cardTop - m, lo), hi);
+  window.scrollTo({top: Math.max(0, target), behavior: "smooth"});
 }
 
 function focusOtherField(field){
@@ -3687,6 +3722,8 @@ function wordRowHtml(e, p, trailingLabel){
     ? '<span class="inf">'+e.word[0]+'</span><span class="sep">—</span>'+e.word[2]
     : e.kind==="pick"
     ? '<span class="inf">'+e.word[1]+'</span><span class="sep">—</span>'+e.word[2][e.word[3]]
+    : isGenderPair(e)
+    ? '<span class="inf">'+e.word[0]+' / '+e.word[2]+'</span><span class="sep">—</span>'+e.word[1]
     : '<span class="inf">'+e.word[0]+'</span><span class="sep">—</span>'+e.word[1];
   var deckTag = isMultiDeckScope() ? '<span class="deck-chip">'+state.decks[e.deckId].name+'</span>' : '<span></span>';
   var dots = "";
@@ -3926,7 +3963,7 @@ function showDeckForEdit(deckId){
     ? "Формат: фраза с ___;ответ;ловушка1|ловушка2|ловушка3;перевод — по одной строке. Сохранение пересоберёт карточки; прогресс по существующим словам сохранится."
     : deck.kind==="conjug"
     ? "Формат: infinitif;"+conjugFields(deckId).join("|")+";перевод;я…|ты…|он…|мы…|вы…|они… — по одной строке ("+conjugFields(deckId).length+" форм через |, в порядке "+conjugFields(deckId).map(function(f){ return conjugLabel(deckId,f); }).join("/")+"; последняя часть с переводом по лицам необязательна — показывается рядом с местоимением на компьютере). Сохранение пересоберёт карточки; прогресс по существующим словам сохранится."
-    : "Формат: слово;перевод — по одной строке. Сохранение пересоберёт карточки; прогресс по существующим словам сохранится.";
+    : "Формат: слово;перевод — по одной строке (для прилагательного можно добавить женский род: sûr;уверенный / уверенная;sûre — тогда будет два поля). Сохранение пересоберёт карточки; прогресс по существующим словам сохранится.";
   if(deck.words.some(isPickWord)){
     editFormatHint.textContent += " Карточки сортировки: ключ;форма;группа 1|группа 2;номер верной группы (1 или 2);вопрос.";
   }
@@ -3979,7 +4016,7 @@ document.getElementById("saveEditBtn").onclick = function(){
     if(kind==="conjug") return parts[3]
       ? [parts[0]||"", (parts[1]||"").split("|").map(function(d){ return d.trim(); }), parts[2]||"", parts[3].split("|").map(function(d){ return d.trim(); })]
       : [parts[0]||"", (parts[1]||"").split("|").map(function(d){ return d.trim(); }), parts[2]||""];
-    return [parts[0]||"", parts[1]||""];
+    return parts[2] ? [parts[0]||"", parts[1]||"", parts[2]] : [parts[0]||"", parts[1]||""];
   }).filter(function(w){ return w[0]; });
   if(words.length){
     mergeDeckWords(deckId, words);

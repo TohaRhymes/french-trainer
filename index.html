@@ -272,6 +272,13 @@ button.deck-select{cursor:pointer;text-align:left;white-space:nowrap;overflow:hi
 .choice-btn.correct{background:var(--success-bg);border-color:var(--success);color:var(--success);font-weight:600;}
 .choice-btn.wrong{background:var(--danger-bg);border-color:var(--danger);color:var(--danger);}
 .choice-btn.removed{opacity:.35;text-decoration:line-through;}
+/* Options stay selectable so their text can be copied; an answered or wrong
+   option is "locked" (ignores clicks) instead of disabled, because browsers
+   refuse to select text inside a disabled button. */
+.choices .choice-btn{-webkit-user-select:text;user-select:text;}
+.choice-btn.locked{cursor:default;}
+.choice-btn.locked:hover{transform:none;box-shadow:0 1px 2px rgba(32,29,26,.06);}
+.choice-btn.locked:not(.correct):not(.wrong):hover{border-color:var(--border);}
 /* translation under an option: shown on the option she tapped wrong, and on
    every option once the field is answered (class gl-on, text in data-gl) */
 /* the translation sits on the right of the same row when it fits, and wraps
@@ -1552,7 +1559,7 @@ var state = null;
 // (iPhone types ’) equal ', and trailing . ! ? … (even after a space, as in
 // French "Où est… ?") never matter.
 function normalize(s){
-  return s.normalize("NFC").replace(/[’‘ʼ]/g,"'").toLowerCase().replace(/[\s.!?…]+$/,"").replace(/\s+/g," ").trim();
+  return s.normalize("NFC").replace(/[’‘ʼ]/g,"'").toLowerCase().replace(/[?!.…,;:]/g," ").replace(/\s+/g," ").trim();
 }
 // Greek stress mark (tonos, U+0301 once decomposed): decks whose lang sets
 // looseStress accept an answer typed without any stress mark, and show the
@@ -2796,7 +2803,7 @@ function renderFindStep(){
       if(findDone) return;
       if(normalize(btn.dataset.val)===normalize(correct)){
         findDone = true;
-        Array.prototype.forEach.call(cardArea.querySelectorAll(".choice-btn"), function(b){ b.disabled = true; b.classList.add("gl-on"); });
+        Array.prototype.forEach.call(cardArea.querySelectorAll(".choice-btn"), function(b){ b.classList.add("locked"); b.classList.add("gl-on"); });
         btn.classList.remove("wrong"); btn.classList.add("correct");
         setFb("find", "ok", "✓ Верно — теперь формы");
         speakFR(correct, current.deckId);
@@ -2804,7 +2811,7 @@ function renderFindStep(){
         setTimeout(function(){ if(current===shown) renderCard(); }, 800);
       } else {
         stepMistake = true;
-        btn.classList.add("wrong"); btn.classList.add("gl-on"); btn.disabled = true;
+        btn.classList.add("wrong"); btn.classList.add("gl-on"); btn.classList.add("locked");
         setFb("find", "bad", "✗ Неверно — выбери другой вариант");
       }
     };
@@ -2912,7 +2919,13 @@ function renderCard(){
     if(mode==="choice"){
       var group = cardArea.querySelector('.choices[data-group="'+field+'"]');
       Array.prototype.forEach.call(group.querySelectorAll(".choice-btn"), function(btn){
-        btn.onclick = function(){ attemptField(field, btn.textContent, btn); };
+        btn.onclick = function(){
+          if(btn.classList.contains("locked")) return;
+          // a drag that selected text inside the option is a copy, not an answer
+          var sel = window.getSelection && window.getSelection();
+          if(sel && !sel.isCollapsed && btn.contains(sel.anchorNode)) return;
+          attemptField(field, btn.textContent, btn);
+        };
       });
       hintBtn.onclick = function(){
         if(hinted[field] || resolved[field]) return;
@@ -3048,7 +3061,7 @@ function attemptField(field, rawValue, clickedBtn){
     if(mode==="choice" && clickedBtn){
       clickedBtn.classList.add("wrong");
       clickedBtn.classList.add("gl-on");
-      clickedBtn.disabled = true;
+      clickedBtn.classList.add("locked");
       setFb(field, "bad", "✗ Неверно — выбери другой вариант");
     } else if(mode==="type"){
       var wrongInput = document.getElementById("input-"+field);
@@ -3076,7 +3089,7 @@ function attemptField(field, rawValue, clickedBtn){
   var hintBtn = cardArea.querySelector('.hintbtn[data-field="'+field+'"]');
   if(mode==="choice"){
     var group = cardArea.querySelector('.choices[data-group="'+field+'"]');
-    Array.prototype.forEach.call(group.querySelectorAll(".choice-btn"), function(b){ b.disabled = true; b.classList.add("gl-on"); });
+    Array.prototype.forEach.call(group.querySelectorAll(".choice-btn"), function(b){ b.classList.add("locked"); b.classList.add("gl-on"); });
     clickedBtn.classList.remove("wrong");
     clickedBtn.classList.add("correct");
     setFb(field, "ok", "✓ Верно");

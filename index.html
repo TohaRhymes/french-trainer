@@ -2980,45 +2980,16 @@ function renderCard(){
   if(firstInput) focusField(firstInput);
 }
 
-// On a phone the on-screen keyboard covers the bottom of the viewport, so
-// a field that's focused without scrolling can end up hidden underneath
-// it. Desktop keeps the old preventScroll:true (no keyboard, no reason to
-// ever move the page), mobile instead focuses and then scrolls the field
-// to the middle of whatever's left above the keyboard.
+// On a phone the on-screen keyboard covers the bottom of the viewport. Script-
+// driven scrolling (scrollTo/scrollIntoView, a CSS-pinned field) was tried on
+// device and doesn't work reliably (the artifact sandbox silently no-ops it).
+// What works is the browser's OWN scroll of a focused field above the
+// keyboard, so on mobile we just focus normally; desktop keeps
+// preventScroll:true (no keyboard, no reason to move the page).
 function isMobileLayout(){ return window.matchMedia("(max-width:480px)").matches; }
 function focusField(el){
   if(!el) return;
-  if(isMobileLayout()){
-    el.focus({preventScroll:true});
-    // The browser's own focus scroll (and the old scrollIntoView "nearest")
-    // only cared about the input box, so a 3-line question or the field's
-    // label ("nous") ended up above the screen edge. Instead, once the
-    // keyboard has opened, scroll so the whole field block (label + input)
-    // sits in what's left above the keyboard, and keep the question in view
-    // too whenever it still fits.
-    var done = false;
-    var go = function(){ if(done) return; done = true; revealField(el); };
-    if(window.visualViewport) window.visualViewport.addEventListener("resize", function h(){
-      window.visualViewport.removeEventListener("resize", h);
-      setTimeout(go, 60);
-    });
-    setTimeout(go, 400);
-  } else {
-    el.focus({preventScroll:true});
-  }
-}
-
-function revealField(el){
-  var block = el.closest(".field") || el;
-  var vv = window.visualViewport;
-  var visH = vv ? vv.height : window.innerHeight;
-  var y = window.scrollY, m = 12;
-  var r = block.getBoundingClientRect();
-  var cardTop = cardArea.getBoundingClientRect().top + y;
-  var lo = r.bottom + y + m - visH;   // least scroll that shows the field's bottom
-  var hi = r.top + y - m;             // most scroll that still shows its label
-  var target = Math.min(Math.max(cardTop - m, lo), hi);
-  window.scrollTo({top: Math.max(0, target), behavior: "smooth"});
+  el.focus(isMobileLayout() ? undefined : {preventScroll:true});
 }
 
 function focusOtherField(field){

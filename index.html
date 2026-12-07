@@ -64,6 +64,24 @@
   --select-arrow:url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="%23a79e90" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>');
   color-scheme: dark;
 }
+/* Language theme (data-lang on the root, set by applyLangTheme from the
+   current language filter / deck / card): French = blue + red, Greek = sky
+   blue. A thin flag-coloured stripe at the very top repeats it. Dark-mode
+   blocks come after the light ones and are more specific, so they win. */
+:root[data-lang="fr"]{ --accent:#1f3f9e; --accent-ink:#ffffff; --flag-a:#1f3f9e; --flag-b:#ffffff; --flag-c:#d23a34; }
+:root[data-lang="el"]{ --accent:#1a7fc0; --accent-ink:#ffffff; --flag-a:#4fb3ea; --flag-b:#ffffff; --flag-c:#4fb3ea; }
+@media (prefers-color-scheme: dark){
+  :root[data-lang="fr"]:not([data-theme="light"]){ --accent:#7d9ef2; --accent-ink:#0b1330; --flag-a:#5b82e8; --flag-b:#f1f1f1; --flag-c:#ef6b66; }
+  :root[data-lang="el"]:not([data-theme="light"]){ --accent:#78c8f3; --accent-ink:#06202e; --flag-a:#78c8f3; --flag-b:#f1f1f1; --flag-c:#78c8f3; }
+}
+:root[data-theme="dark"][data-lang="fr"]{ --accent:#7d9ef2; --accent-ink:#0b1330; --flag-a:#5b82e8; --flag-b:#f1f1f1; --flag-c:#ef6b66; }
+:root[data-theme="dark"][data-lang="el"]{ --accent:#78c8f3; --accent-ink:#06202e; --flag-a:#78c8f3; --flag-b:#f1f1f1; --flag-c:#78c8f3; }
+:root[data-lang]{ transition:none; }
+:root[data-lang] body::before{
+  content:""; position:fixed; top:0; left:0; right:0; height:4px; z-index:50; pointer-events:none;
+  background:linear-gradient(90deg,var(--flag-a) 0 33.33%,var(--flag-b) 33.33% 66.66%,var(--flag-c) 66.66% 100%);
+}
+:root[data-lang="fr"] .progressbar > div{ background:linear-gradient(90deg,var(--flag-a),var(--flag-c)); }
 *{box-sizing:border-box;}
 html{scrollbar-gutter:stable;}
 body{
@@ -2417,6 +2435,7 @@ function nextWord(){
     return;
   }
   current = queue.shift();
+  applyLangTheme();
   pickPronounVariants(current);
   if(redoKey && entryProgKey(current)===redoKey){ redoKey = null; redoActive = true; freePractice = true; }
   resolved = freshFieldFlags(current);
@@ -3492,6 +3511,23 @@ function startSession(){
 }
 
 // ---- training-mode deck switcher ----
+// Picks the colour theme: the filtered language, else the language shared by
+// every deck being trained, else the language of the card on screen.
+function applyLangTheme(){
+  var l = "fr";
+  try{
+    if(state && state.langFilter && state.langFilter!=="__all__") l = state.langFilter;
+    else if(state){
+      var seen = {};
+      activeDeckIds().forEach(function(id){ seen[deckLangKey(id)] = true; });
+      var ks = Object.keys(seen);
+      if(ks.length===1) l = ks[0];
+      else if(current && current.deckId && state.decks[current.deckId]) l = deckLangKey(current.deckId);
+    }
+  }catch(e){}
+  if(l!=="el") l = "fr";
+  if(document.documentElement.getAttribute("data-lang")!==l) document.documentElement.setAttribute("data-lang", l);
+}
 var LANG_TAB_LABELS = {fr:"Français", el:"Ελληνικά"};
 function renderLangTabs(){
   var el = document.getElementById("langTabs");
@@ -3513,6 +3549,7 @@ function renderLangTabs(){
     state.activeSet = (state.activeSet||[]).filter(function(id){ return shown.indexOf(id)!==-1; });
     if(state.activeSet.length<2){ state.activeDeck = state.activeSet.length ? state.activeSet[0] : "__all__"; state.activeSet = []; }
   } else if(state.activeDeck!=="__all__" && enabledDeckIds().indexOf(state.activeDeck)<0) state.activeDeck = "__all__";
+  applyLangTheme();
 }
 // ---- training-mode deck picker ----
 // A checklist instead of a one-deck <select>, so any subset can be trained

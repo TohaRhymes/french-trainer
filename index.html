@@ -117,6 +117,12 @@ h1,h2,h3{font-family:"Fraunces",Georgia,serif;text-wrap:balance;margin:0;}
    "last child" (collapsed, icon-group gone) and "middle child" (expanded,
    icon-group back) every time it was pressed. */
 .topbar-actions{display:flex;align-items:center;gap:8px;flex:none;}
+.lang-switch{display:flex;gap:2px;flex:none;background:var(--surface);border:1px solid var(--border);border-radius:999px;padding:3px;}
+.lang-switch button{height:34px;min-width:38px;padding:0 10px;border:none;border-radius:999px;background:transparent;color:var(--ink-muted);font:inherit;font-size:.78rem;font-weight:700;letter-spacing:.05em;cursor:pointer;}
+.lang-switch button:hover{color:var(--ink);}
+.lang-switch button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);}
+/* the header switch replaces the old language tabs in the deck picker */
+.langtabs{display:none!important;}
 .icon-group{
   display:flex;gap:2px;flex:none;
   background:var(--surface);border:1px solid var(--border);border-radius:999px;padding:3px;
@@ -489,6 +495,7 @@ footer.note{font-size:.76rem;color:var(--ink-muted);text-align:center;padding-to
     <div class="topbar">
       <div class="title" id="titleBtn" role="button" tabindex="0">Eml<em>ék</em><span class="title-sub"> | запоминание слов</span></div>
       <div class="topbar-actions">
+      <div class="lang-switch" id="langSwitch" role="group" aria-label="Язык" hidden></div>
       <div class="icon-group">
         <button class="iconbtn" id="editBtn" title="Наборы слов" aria-label="Наборы слов">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 15a3 3 0 100-6 3 3 0 000 6z"/><path d="M19.4 13.5a1.7 1.7 0 00.34 1.87l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.7 1.7 0 00-1.87-.34 1.7 1.7 0 00-1 1.56V20a2 2 0 11-4 0v-.09a1.7 1.7 0 00-1-1.56 1.7 1.7 0 00-1.87.34l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.7 1.7 0 00.34-1.87 1.7 1.7 0 00-1.56-1H4a2 2 0 110-4h.09a1.7 1.7 0 001.56-1 1.7 1.7 0 00-.34-1.87l-.06-.06a2 2 0 112.83-2.83l.06.06a1.7 1.7 0 001.87.34H10a1.7 1.7 0 001-1.56V4a2 2 0 114 0v.09a1.7 1.7 0 001 1.56 1.7 1.7 0 001.87-.34l.06-.06a2 2 0 112.83 2.83l-.06.06a1.7 1.7 0 00-.34 1.87V10a1.7 1.7 0 001.56 1H20a2 2 0 110 4h-.09a1.7 1.7 0 00-1.56 1z"/></svg>
@@ -3539,6 +3546,14 @@ function renderLangTabs(){
   });
   if(!state.langFilter || langs.length<2 || langs.indexOf(state.langFilter)<0) state.langFilter = "__all__";
   el.hidden = langs.length<2;
+  var sw = document.getElementById("langSwitch");
+  if(sw){
+    sw.hidden = langs.length<2;
+    sw.innerHTML = langs.concat(["__all__"]).map(function(k){
+      return '<button type="button" data-lang="'+k+'" aria-pressed="'+(state.langFilter===k?'true':'false')+'" title="'+
+        (k==="__all__" ? "Все языки" : (LANG_TAB_LABELS[k] || k))+'">'+(k==="__all__" ? "Все" : k.toUpperCase())+'</button>';
+    }).join("");
+  }
   el.innerHTML = ["__all__"].concat(langs).map(function(k){
     return '<button type="button" class="langtab'+(state.langFilter===k?' on':'')+'" data-lang="'+k+'">'+
       (k==="__all__" ? "Все" : (LANG_TAB_LABELS[k] || k.toUpperCase()))+'</button>';
@@ -3642,16 +3657,18 @@ document.addEventListener("keydown", function(e){
   if(e.key==="Escape" && !deckMenu.hidden){ closeDeckMenu(false); deckPickerBtn.focus(); }
 });
 
-document.getElementById("langTabs").addEventListener("click", function(e){
-  var b = e.target.closest && e.target.closest(".langtab");
-  if(!b || !state) return;
+function onLangPick(e){
+  var b = e.target.closest && e.target.closest("button[data-lang]");
+  if(!b || !state || b.dataset.lang===state.langFilter) return;
   state.langFilter = b.dataset.lang;
   state.activeDeck = "__all__"; state.activeSet = [];
   patchState({langFilter: state.langFilter});
   dailyTarget = {}; // the "today X/Y" total is per scope; a new language is a new scope
   populateDeckModeSelect();
   startSession();
-});
+}
+document.getElementById("langTabs").addEventListener("click", onLangPick);
+document.getElementById("langSwitch").addEventListener("click", onLangPick);
 
 // ---- full stats table ----
 function daysBetween(fromStr, toStr){

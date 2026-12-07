@@ -121,6 +121,13 @@ h1,h2,h3{font-family:"Fraunces",Georgia,serif;text-wrap:balance;margin:0;}
 .lang-switch button{height:34px;min-width:38px;padding:0 10px;border:none;border-radius:999px;background:transparent;color:var(--ink-muted);font:inherit;font-size:.78rem;font-weight:700;letter-spacing:.05em;cursor:pointer;}
 .lang-switch button:hover{color:var(--ink);}
 .lang-switch button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);}
+.mode-tabs{display:flex;gap:2px;background:var(--surface);border:1px solid var(--border);border-radius:999px;padding:3px;}
+.mode-tabs button{flex:1 1 0;min-width:0;height:36px;padding:0 8px;border:none;border-radius:999px;background:transparent;color:var(--ink-muted);font:inherit;font-size:.9rem;font-weight:600;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+@media (hover:hover){.mode-tabs button:not(:disabled):hover{color:var(--ink);}}
+.mode-tabs button[aria-selected="true"]{background:var(--accent);color:var(--accent-ink);}
+.mode-tabs button:disabled{opacity:.45;cursor:default;}
+.mode-count{font-weight:500;opacity:.8;}
+.chip-express{border-color:var(--accent);}
 /* the header switch replaces the old language tabs in the deck picker */
 .langtabs{display:none!important;}
 .icon-group{
@@ -520,9 +527,6 @@ footer.note{font-size:.76rem;color:var(--ink-muted);text-align:center;padding-to
         <button class="iconbtn" id="membersBtn" title="Участники" aria-label="Участники" hidden>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M16 5.2a3 3 0 010 5.6M18 14.3c1.8.8 3 2.5 3 4.7"/></svg>
         </button>
-        <button class="iconbtn" id="errorsTopBtn" title="Повторить ошибки" aria-label="Повторить ошибки" hidden>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5"/><circle cx="12" cy="16.3" r="0.6" fill="currentColor" stroke="none"/></svg>
-        </button>
       </div>
       <button class="iconbtn mobile-toggle" id="mobileToggleBtn" title="Показать панель" aria-label="Показать панель">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 9l6 6 6-6"/></svg>
@@ -540,6 +544,12 @@ footer.note{font-size:.76rem;color:var(--ink-muted);text-align:center;padding-to
       </div>
       <div class="stats" id="statsRow"></div>
     </div>
+  </div>
+
+  <div class="mode-tabs" id="modeTabs" role="tablist" aria-label="Режим">
+    <button type="button" role="tab" data-mode="normal" aria-selected="true">Обычный</button>
+    <button type="button" role="tab" data-mode="express" aria-selected="false">Экспресс</button>
+    <button type="button" role="tab" data-mode="errors" aria-selected="false">Ошибки<span class="mode-count" id="modeErrCount"></span></button>
   </div>
 
   <div class="progressbar" id="progressBar"><div id="progressFill" style="width:0%"></div></div>
@@ -1555,17 +1565,33 @@ function adoptDeck(deckId){
 var state = null;
 
 // ---- answer matching ----
+// Greek final sigma ς and σ count as the same letter (both sides).
 // Compares typed text with the stored answer on both sides: curly apostrophes
 // (iPhone types ’) equal ', and trailing . ! ? … (even after a space, as in
 // French "Où est… ?") never matter.
 function normalize(s){
-  return s.normalize("NFC").replace(/[’‘ʼ]/g,"'").toLowerCase().replace(/[?!.…,;:]/g," ").replace(/\s+/g," ").trim();
+  return s.normalize("NFC").replace(/[’‘ʼ]/g,"'").toLowerCase().replace(/ς/g,"σ").replace(/[?!.…,;:]/g," ").replace(/\s+/g," ").trim();
 }
 // Greek stress mark (tonos, U+0301 once decomposed): decks whose lang sets
 // looseStress accept an answer typed without any stress mark, and show the
 // properly stressed form afterwards (see attemptField).
 function stripStress(s){ return s.normalize("NFD").replace(/́/g,"").normalize("NFC"); }
 function hasStress(s){ return /́/.test(s.normalize("NFD")); }
+// Accent-blind comparison, used only by express mode: é→e, ő→o, ç→c, œ→oe
+// (and the Greek tonos).
+function stripAccents(s){ return s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/œ/g,"oe").replace(/Œ/g,"OE"); }
+// Returns the correctly spelled variant the typed text matches once accents
+// are ignored, or null if it doesn't match any.
+function accentLooseMatch(answer, typed){
+  var t = stripAccents(normalize(typed).replace(/’/g, "'"));
+  var base = stripParens(answer);
+  var cands = [answer, base].concat(base.split(",").map(function(x){ return x.trim(); }));
+  if(current && current.kind==="word" && !isGenderPair(current)) cands = cands.concat(otherArticleForms(answer, current.word[1]));
+  for(var i=0;i<cands.length;i++){
+    if(cands[i] && stripAccents(normalize(cands[i]).replace(/’/g, "'"))===t) return cands[i];
+  }
+  return null;
+}
 function stripParens(s){ return s.replace(/\s*\([^)]*\)\s*/g," ").trim(); }
 function acceptableSet(fullText){
   var base = stripParens(fullText);
@@ -2207,6 +2233,7 @@ function markErrorReviewed(entry){
   updateProgressBar();
 }
 function startErrorReview(){
+  leaveExpress();
   freePractice = true;
   reviewingErrors = true;
   queue = errorEntries();
@@ -2252,7 +2279,131 @@ var redoActive = false;      // that unscored repeat is on screen (freePractice 
 var lastUndo = null;         // snapshot for "откатить результат" of the word just scored
 var batchSeen = 0, batchCorrect = 0, batchLearned = 0, batchTotal = 0;
 
-function currentBox(){ return state.progress[entryProgKey(current)].box; }
+// Express mode: cram the chosen decks into short-term memory before a
+// specific event. Off the spaced-repetition schedule entirely (runs as
+// freePractice, so no progress/daily/history writes): every word cycles
+// until it is answered right EXPRESS_GOAL times in a row — first as a
+// multiple choice, then typed — and a miss comes back 2-3 cards later.
+var EXPRESS_GOAL = 2;
+var expressMode = false;
+var expressStreak = {};   // entry key -> correct answers in a row
+var expressDone = {};     // entry key -> true once mastered
+var expressMissed = {};   // entry key -> true if ever missed this run
+var expressTotal = 0;
+var expressPrevStreak = 0; // streak before this round, for "Это опечатка"
+
+function currentBox(){
+  // Express: 1 (choice) until the first correct answer, then 3 (typed).
+  if(expressMode) return (expressStreak[entryProgKey(current)]||0)>=1 ? 3 : 1;
+  return state.progress[entryProgKey(current)].box;
+}
+function boxDots(box){
+  var dots = "";
+  if(expressMode){
+    var streakNow = expressStreak[entryProgKey(current)]||0;
+    for(var ei=1;ei<=EXPRESS_GOAL;ei++){ dots += '<span class="dot'+(ei<=streakNow?' on':'')+'"></span>'; }
+  } else {
+    for(var i=1;i<=5;i++){ dots += '<span class="dot'+(i<=box?' on':'')+'"></span>'; }
+  }
+  return dots;
+}
+function expressDoneCount(){ return Object.keys(expressDone).length; }
+// db field names shaped like __x__ are reserved (scopeKey() is "__all__"),
+// so the express map is keyed by a sanitized "x_..." name. "__all__" resolves
+// to a different pool per language filter, so the filter is part of the key.
+function expressKey(){
+  var k = scopeKey();
+  if(state.activeDeck==="__all__") k += ":"+(state.langFilter || "__all__");
+  k = "x_"+k.replace(/[^A-Za-z0-9_\-]/g, "_");
+  if(k.length>100){ var h=0; for(var i=0;i<k.length;i++) h=(h*31+k.charCodeAt(i))|0; k = k.slice(0,60)+"_"+(h>>>0).toString(36); }
+  return k;
+}
+// Express progress is saved per deck selection in state.express, so a reload
+// (or another device) picks up where it left off. Only "Сбросить прогресс" /
+// "Ещё раз" clears it. The db's update() deep-merges maps, so a key dropped
+// locally would survive there — write it explicitly as 0/false instead.
+function saveExpress(){
+  if(!state.express) state.express = {};
+  var key = expressKey();
+  var prev = state.express[key] || {};
+  var cur = JSON.parse(JSON.stringify({streak: expressStreak, done: expressDone, missed: expressMissed}));
+  var out = JSON.parse(JSON.stringify(cur));
+  ["streak","done","missed"].forEach(function(f){
+    Object.keys(prev[f]||{}).forEach(function(k){ if(!(k in out[f])) out[f][k] = f==="streak" ? 0 : false; });
+  });
+  state.express[key] = cur;
+  var patch = {express:{}};
+  patch.express[key] = out;
+  patchState(patch);
+}
+function savedExpress(){ return state.express && state.express[expressKey()]; }
+function startExpress(reset){
+  if(!poolEntries().length) return;
+  expressMode = true;
+  freePractice = true;
+  reviewingErrors = false;
+  // nextWord() switches freePractice off after an unscored "redo" repeat —
+  // that would make express write real progress, so clear the redo state.
+  redoActive = false; redoKey = null; lastUndo = null;
+  var saved = !reset && savedExpress();
+  // 0/false entries are cleared ones (see saveExpress) — skip them.
+  function truthy(o){ var r = {}; Object.keys(o||{}).forEach(function(k){ if(o[k]) r[k] = o[k]; }); return r; }
+  expressStreak = saved ? truthy(saved.streak) : {};
+  expressDone = saved ? truthy(saved.done) : {};
+  expressMissed = saved ? truthy(saved.missed) : {};
+  var pool = poolEntries();
+  // Drop saved keys of words no longer in these decks (deleted/renamed).
+  var live = {};
+  pool.forEach(function(e){ live[entryProgKey(e)] = true; });
+  [expressStreak, expressDone, expressMissed].forEach(function(o){
+    Object.keys(o).forEach(function(k){ if(!live[k]) delete o[k]; });
+  });
+  queue = shuffle(pool.filter(function(e){ return !expressDone[entryProgKey(e)]; }));
+  queue.forEach(assignDirection);
+  expressTotal = pool.length;
+  if(reset || !saved) saveExpress();
+  if(!queue.length){
+    renderExpressSummary();
+    return;
+  }
+  if(state.expressOn!==expressKey()){ state.expressOn = expressKey(); patchState({expressOn: state.expressOn}); }
+  startBatch();
+  renderStats();
+  nextWord();
+}
+function leaveExpress(){
+  if(!expressMode) return;
+  expressMode = false;
+  state.expressOn = "";
+  patchState({expressOn: ""});
+}
+// Puts the just-answered word back into the express queue (or retires it).
+function expressAfterRound(clean){
+  var key = entryProgKey(current);
+  if(clean){
+    expressStreak[key] = (expressStreak[key]||0) + 1;
+  } else {
+    expressStreak[key] = 0;
+    expressMissed[key] = true;
+  }
+  if(expressStreak[key]>=EXPRESS_GOAL){ expressDone[key] = true; saveExpress(); return; }
+  saveExpress();
+  // A miss returns soon (2-3 cards later), a first correct answer a bit
+  // later (4-6), so it is recalled from memory, not from the last screen.
+  var gap = clean ? 4 + Math.floor(Math.random()*3) : 2 + Math.floor(Math.random()*2);
+  queue.splice(Math.min(gap, queue.length), 0, current);
+}
+var modeTabs = document.getElementById("modeTabs");
+modeTabs.addEventListener("click", function(e){
+  var b = e.target.closest && e.target.closest("button[data-mode]");
+  if(!b || b.disabled || !state) return;
+  var m = b.dataset.mode;
+  if(m===currentMode()) return;
+  if(m==="express") startExpress(false);
+  else if(m==="errors") startErrorReview();
+  else startSession();
+});
+function currentMode(){ return expressMode ? "express" : reviewingErrors ? "errors" : "normal"; }
 
 // builds a {fieldKey: false, ...} object sized to however many fields this
 // entry needs (2 for verbs, 6 for conjugations, 1 otherwise) — the per-round
@@ -2429,7 +2580,6 @@ var cardArea = document.getElementById("cardArea");
 cardArea.innerHTML = '<div class="empty"><p>Загрузка прогресса…</p></div>';
 var statsRow = document.getElementById("statsRow");
 var progressFill = document.getElementById("progressFill");
-var errorsTopBtn = document.getElementById("errorsTopBtn");
 
 function renderStats(){
   var entries = poolEntries();
@@ -2441,7 +2591,9 @@ function renderStats(){
   var dueToday = frozenTotal!==undefined ? frozenTotal : (doneToday + queue.length);
   statsRow.innerHTML =
     '<div class="chip chip-click" id="chipLearned">Выучено <b>'+learnedCount+'/'+total+'</b></div>'+
-    (reviewingErrors
+    (expressMode
+      ? '<div class="chip chip-click chip-express" id="chipExpress">Экспресс <b>'+expressDoneCount()+'/'+expressTotal+'</b></div>'
+      : reviewingErrors
       // "Сегодня" is always full by the time error review runs, so its slot
       // shows the review's own progress instead: fixed / all of today's.
       ? (function(){
@@ -2458,9 +2610,16 @@ function renderStats(){
 // own switch, so leaving the current (unanswered) card behind is safe: it
 // hasn't written any progress yet and just stays due for its normal turn.
 function updateErrorsTopBtn(){
-  errorsTopBtn.hidden = reviewingErrors || errorKeysInScope().length===0;
+  // Mode tabs: selected = the running mode; "Ошибки" shows how many of
+  // today's mistakes are still unfixed and is greyed out (not hidden, so
+  // the tabs don't jump) when there are none.
+  var mode = currentMode(), left = errorKeysInScope().length;
+  Array.prototype.forEach.call(modeTabs.querySelectorAll("button[data-mode]"), function(b){
+    b.setAttribute("aria-selected", b.dataset.mode===mode ? "true" : "false");
+  });
+  document.getElementById("modeErrCount").textContent = left ? " · "+left : "";
+  modeTabs.querySelector('[data-mode="errors"]').disabled = !left && mode!=="errors";
 }
-errorsTopBtn.onclick = startErrorReview;
 
 // Delegated (not rebound on every renderStats() call, which replaces these
 // chips' innerHTML constantly during a session): tapping "Выучено" opens the
@@ -2471,11 +2630,14 @@ statsRow.addEventListener("click", function(e){
   if(!state) return;
   if(e.target.closest("#chipLearned")) openStatsOverlay("learned");
   else if(e.target.closest("#chipToday")) openStatsOverlay("schedule");
+  else if(e.target.closest("#chipExpress")) renderExpressSummary();
 });
 
 function updateProgressBar(){
   var pct;
-  if(reviewingErrors){
+  if(expressMode){
+    pct = expressTotal ? Math.round((expressDoneCount()/expressTotal)*100) : 0;
+  } else if(reviewingErrors){
     // Counted by distinct words from the saved daily record, not
     // queue.length — a missed word goes back into the queue but is still
     // just one error, and this way a reload doesn't reset the bar.
@@ -2770,8 +2932,7 @@ function bindMatchHandlers(entry){
 // Russian and asks for everything by typing, so this step is skipped there.
 function renderFindStep(){
   var box = currentBox();
-  var dots = "";
-  for(var i=1;i<=5;i++){ dots += '<span class="dot'+(i<=box?' on':'')+'"></span>'; }
+  var dots = boxDots(box);
   var deck = state.decks[current.deckId];
   var lang = deckLang(current);
   var correct = current.word[0];
@@ -2788,7 +2949,7 @@ function renderFindStep(){
   shuffle(pool);
   var options = shuffle(pool.slice(0,3).concat([correct]));
   var html = ''+
-    '<div class="eyebrow"><span>Шаг 1 из 2 · найди перевод на '+lang.name+(freePractice?(redoActive?' · повтор без счёта':' · свободно'):'')+'</span><span class="box-dots">'+dots+'</span></div>'+
+    '<div class="eyebrow"><span>Шаг 1 из 2 · найди перевод на '+lang.name+(expressMode?' · экспресс':freePractice?(redoActive?' · повтор без счёта':' · свободно'):'')+'</span><span class="box-dots">'+dots+'</span></div>'+
     '<div class="ruword">'+current.word[2]+'</div>'+
     '<div class="fields-row"><div class="field"><div class="choices" data-group="find">'+
     options.map(function(opt){
@@ -2821,8 +2982,7 @@ function renderFindStep(){
 function renderCard(){
   if(current.kind==="conjug" && !conjugShowsRussian(current) && !findDone){ renderFindStep(); return; }
   var box = currentBox();
-  var dots = "";
-  for(var i=1;i<=5;i++){ dots += '<span class="dot'+(i<=box?' on':'')+'"></span>'; }
+  var dots = boxDots(box);
   var fields = requiredFields(current);
   var isMatching = current.kind==="conjug" && box<=2 && state.decks[current.deckId].matching===true;
   var isConjugType = current.kind==="conjug" && !isMatching;
@@ -2840,7 +3000,7 @@ function renderCard(){
     : null;
 
   var html = ''+
-    '<div class="eyebrow"><span>'+promptEyebrow(current)+(freePractice&&!reviewingErrors?(redoActive?' · повтор без счёта':' · свободно'):'')+'</span><span class="box-dots">'+dots+'</span></div>'+
+    '<div class="eyebrow"><span>'+promptEyebrow(current)+(expressMode?' · экспресс':freePractice&&!reviewingErrors?(redoActive?' · повтор без счёта':' · свободно'):'')+'</span><span class="box-dots">'+dots+'</span></div>'+
     '<div class="ruword">'+promptText(current)+'</div>'+
     (translationLine ? '<div class="hint" style="margin-top:-10px">'+translationLine+'</div>' : '')+
     '<div class="'+(isPick?'pick-row':isMatching?'match-wrap':('fields-row'+(isConjugType?' conjug-grid':'')))+'">'+fieldsHtml+'</div>'+
@@ -2874,6 +3034,19 @@ function renderCard(){
         var patch = {daily:{date: state.daily.date, cleanWords:{}}};
         patch.daily.cleanWords[key] = true;
         patchState(patch);
+      }
+      // Express: finishWordRound() scored a miss and re-queued the word — a
+      // typo means it was fine, so take it back out and count it as correct.
+      if(expressMode){
+        var eqi = queue.indexOf(current);
+        if(eqi>=0) queue.splice(eqi, 1);
+        var ekey = entryProgKey(current);
+        expressStreak[ekey] = expressPrevStreak;
+        delete expressMissed[ekey];
+        expressAfterRound(true);
+        updateProgressBar();
+        var eAdv = document.getElementById("advanceBtn");
+        if(eAdv && queue.length===0) eAdv.textContent = "Итог";
       }
       // Error review: finishWordRound() already put this word back into the
       // queue as a miss — a typo means it was actually fixed, so take it
@@ -3049,6 +3222,14 @@ function attemptField(field, rawValue, clickedBtn){
     }
   }
 
+  // Express mode: a typed answer without accents still counts ("ete" for
+  // "été") — the field then shows the proper spelling.
+  var accentFix = null;
+  if(!ok && expressMode && mode==="type"){
+    accentFix = accentLooseMatch(answer, rawValue);
+    if(accentFix) ok = true;
+  }
+
   if(!ok){
     // wrong attempt: mark it, give feedback, but let her try again —
     // audio only ever plays for the correct word, whenever it's finally picked.
@@ -3097,11 +3278,13 @@ function attemptField(field, rawValue, clickedBtn){
     var input = document.getElementById("input-"+field);
     input.classList.remove("wrong");
     input.classList.add("correct");
+    if(accentFix) input.value = accentFix;
     input.disabled = true;
     var lbl = cardArea.querySelector('.reveal-label[data-reveal="'+field+'"]');
     if(lbl) lbl.hidden = true;
     if(genderNote) setFb(field, "ok", "✓ Принято, но это "+genderNote.name+" род: "+genderNote.form+" (мужской: "+genderNote.masc+")");
     else if(stressNote) setFb(field, "ok", "✓ Верно, но ударение: ", answer);
+    else if(accentFix) setFb(field, "ok", "✓ Верно, с акцентами: "+accentFix);
     else if(revealed[field]) setFb(field, "ok", "✓ Верно (после ошибки или подсказки)");
     else setFb(field, "ok", "✓ Верно");
     focusOtherField(field);
@@ -3164,7 +3347,8 @@ document.addEventListener("keydown", function(e){
   // "Продолжить" between batches, "Повторить ошибки" or
   // "Тренироваться вне графика" on the end-of-day screen.
   var advanceBtn = document.getElementById("advanceBtn") || document.getElementById("continueBtn") ||
-    document.getElementById("reviewErrorsBtn") || document.getElementById("practiceMoreBtn");
+    document.getElementById("reviewErrorsBtn") || document.getElementById("practiceMoreBtn") ||
+    document.getElementById("expressContinueBtn") || document.getElementById("expressAgainBtn");
   if(advanceBtn){ e.preventDefault(); advanceBtn.click(); }
 });
 
@@ -3233,6 +3417,10 @@ function finishWordRound(){
 
   animateBoxLevelUp(oldBox);
 
+  if(expressMode){
+    expressPrevStreak = expressStreak[entryProgKey(current)]||0;
+    expressAfterRound(clean);
+  }
   // Error-review pass: a correct answer clears the word, persisted so a
   // reload mid-review doesn't bring already-fixed words back; a mistake
   // goes back into the queue at a random later spot, never as the very
@@ -3246,8 +3434,7 @@ function finishWordRound(){
     }
   }
 
-  lastAnsweredAt = new Date().toISOString();
-  scheduleSummary();
+  if(!expressMode){ lastAnsweredAt = new Date().toISOString(); scheduleSummary(); }
   if(!redoActive){ batchSeen++; if(clean) batchCorrect++; }
   if(!freePractice){
     var key = entryProgKey(current);
@@ -3267,7 +3454,7 @@ function finishWordRound(){
   updateProgressBar();
   renderStats();
 
-  var atBoundary = batchSeen>=BATCH_SIZE || queue.length===0;
+  var atBoundary = expressMode ? queue.length===0 : (batchSeen>=BATCH_SIZE || queue.length===0);
   var cont = document.createElement("button");
   cont.className = "btn primary";
   cont.id = "advanceBtn";
@@ -3383,7 +3570,39 @@ function applyProgress(clean){
 }
 
 function heat0Fresh(){ return activeDeckIds().some(function(id){ return deckHeat(id).fresh>0; }); }
+function renderExpressSummary(){
+  renderStats();
+  var done = expressDoneCount(), left = expressTotal - done;
+  var missed = Object.keys(expressMissed).length;
+  var html = '<div class="empty">'+
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M13 2L4.5 13.5H11L10 22l8.5-11.5H12L13 2z"/></svg>'+
+    '<h3>'+(left ? 'Экспресс: пауза' : 'Экспресс пройден')+'</h3>'+
+    '<div class="summary-stats">'+
+      '<div class="summary-stat"><b>'+done+'/'+expressTotal+'</b><span>запомнено</span></div>'+
+      '<div class="summary-stat"><b>'+missed+'</b><span>'+pluralRu(missed,["слово","слова","слов"])+' с ошибкой</span></div>'+
+    '</div>'+
+    '<p class="summary-footer">Экспресс не меняет график повторений. Чтобы слова остались надолго, прогони их ещё раз перед самим событием.</p>'+
+    (left ? '<button class="btn primary" id="expressContinueBtn">Продолжить</button>'
+          : '<button class="btn primary" id="expressAgainBtn">Ещё раз</button>')+
+    '<button class="btn ghost" id="expressExitBtn">К обычной тренировке</button>'+
+    (left && (done || missed) ? '<button class="btn ghost" id="expressResetBtn">Сбросить прогресс</button>' : '')+
+  '</div>';
+  cardArea.innerHTML = html;
+  var c = document.getElementById("expressContinueBtn");
+  if(c) c.onclick = function(){ if(current && queue.indexOf(current)<0 && !expressDone[entryProgKey(current)] && !roundFinished) queue.unshift(current); nextWord(); };
+  var a = document.getElementById("expressAgainBtn");
+  if(a) a.onclick = function(){ startExpress(true); };
+  var r = document.getElementById("expressResetBtn");
+  if(r) r.onclick = function(){
+    if(r.dataset.confirm){ startExpress(true); return; }
+    r.dataset.confirm = "1";
+    r.textContent = "Точно сбросить? Нажми ещё раз";
+  };
+  document.getElementById("expressExitBtn").onclick = startSession;
+}
+
 function renderSummary(isFinal){
+  if(expressMode){ renderExpressSummary(); return; }
   if(redoActive){ redoActive = false; freePractice = false; }
   renderStats();
   var pct = batchSeen ? Math.round((batchCorrect/batchSeen)*100) : 0;
@@ -3533,6 +3752,7 @@ function updateFooterNote(){
 }
 
 function startSession(){
+  leaveExpress();
   freePractice = false;
   reviewingErrors = false;
   if(!state.daily || state.daily.date !== todayStr() || !state.daily.words){
@@ -4113,6 +4333,9 @@ loadStateAsync().then(async function(loaded){
   }
   populateDeckModeSelect();
   startSession();
+  // Reopened mid-express: carry on with it (state.expressOn remembers the
+  // mode, state.express the progress — both in the db, so any device).
+  if(state.expressOn && state.expressOn===expressKey() && savedExpress()) startExpress(false);
   scheduleSummary(3000);
 });
 })();

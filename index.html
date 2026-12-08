@@ -69,11 +69,18 @@
    blue. A thin flag-coloured stripe at the very top repeats it. Dark-mode
    blocks come after the light ones and are more specific, so they win. */
 :root[data-lang="fr"]{ --accent:#1f3f9e; --accent-ink:#ffffff; --flag-a:#1f3f9e; --flag-b:#ffffff; --flag-c:#d23a34; }
+:root{ --day-1:#dbe3f7; --day-2:#8aa3e6; --day-3:#1f3f9e; --day-ink:#1d1d1f; --day-ink-strong:#ffffff; }
+:root[data-lang="fr"]{ --day-1:#dbe3f7; --day-2:#8aa3e6; --day-3:#1f3f9e; --day-ink-strong:#ffffff; }
+:root[data-lang="el"]{ --day-1:#d6ecf9; --day-2:#7cc4ee; --day-3:#1a7fc0; --day-ink-strong:#ffffff; }
 :root[data-lang="el"]{ --accent:#1a7fc0; --accent-ink:#ffffff; --flag-a:#4fb3ea; --flag-b:#ffffff; --flag-c:#4fb3ea; }
 @media (prefers-color-scheme: dark){
+  :root[data-lang="fr"]:not([data-theme="light"]){ --day-1:#1d2a52; --day-2:#3d5cb0; --day-3:#9bb4f5; --day-ink:#ece7df; --day-ink-strong:#0b1330; }
+  :root[data-lang="el"]:not([data-theme="light"]){ --day-1:#16384d; --day-2:#2f7fae; --day-3:#8fd3f7; --day-ink:#ece7df; --day-ink-strong:#06202e; }
   :root[data-lang="fr"]:not([data-theme="light"]){ --accent:#7d9ef2; --accent-ink:#0b1330; --flag-a:#5b82e8; --flag-b:#f1f1f1; --flag-c:#ef6b66; }
   :root[data-lang="el"]:not([data-theme="light"]){ --accent:#78c8f3; --accent-ink:#06202e; --flag-a:#78c8f3; --flag-b:#f1f1f1; --flag-c:#78c8f3; }
 }
+:root[data-theme="dark"][data-lang="fr"]{ --day-1:#1d2a52; --day-2:#3d5cb0; --day-3:#9bb4f5; --day-ink:#ece7df; --day-ink-strong:#0b1330; }
+:root[data-theme="dark"][data-lang="el"]{ --day-1:#16384d; --day-2:#2f7fae; --day-3:#8fd3f7; --day-ink:#ece7df; --day-ink-strong:#06202e; }
 :root[data-theme="dark"][data-lang="fr"]{ --accent:#7d9ef2; --accent-ink:#0b1330; --flag-a:#5b82e8; --flag-b:#f1f1f1; --flag-c:#ef6b66; }
 :root[data-theme="dark"][data-lang="el"]{ --accent:#78c8f3; --accent-ink:#06202e; --flag-a:#78c8f3; --flag-b:#f1f1f1; --flag-c:#78c8f3; }
 :root[data-lang]{ transition:none; }
@@ -117,6 +124,37 @@ h1,h2,h3{font-family:"Fraunces",Georgia,serif;text-wrap:balance;margin:0;}
    "last child" (collapsed, icon-group gone) and "middle child" (expanded,
    icon-group back) every time it was pressed. */
 .topbar-actions{display:flex;align-items:center;gap:8px;flex:none;}
+.streak-btn{display:flex;align-items:center;gap:5px;height:42px;padding:0 14px 0 12px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--ink);font:inherit;font-size:.88rem;font-weight:700;cursor:pointer;flex:none;}
+.streak-btn:hover{border-color:var(--accent);}
+.streak-btn.off{color:var(--ink-muted);font-weight:500;}
+.streak-btn .flame{width:17px;height:17px;flex:none;color:var(--accent);}
+.streak-btn.off .flame{color:var(--ink-muted);}
+.streak-nums{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px;}
+.streak-num{background:var(--surface-2);border-radius:999px;padding:5px 13px;display:flex;align-items:baseline;gap:6px;}
+.streak-num b{font-size:.95rem;font-weight:700;}
+.streak-num span{font-size:.8rem;color:var(--ink-muted);}
+.cal-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;}
+.cal-head b{font-size:.98rem;}
+.cal-nav{width:30px;height:30px;border-radius:50%;border:1px solid var(--border);background:var(--surface);color:var(--ink);cursor:pointer;font-size:1rem;line-height:1;}
+.cal-nav:disabled{opacity:.3;cursor:default;}
+.cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin-bottom:12px;}
+.cal-dow{font-size:.68rem;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-muted);text-align:center;padding-bottom:2px;}
+.cal-day{aspect-ratio:1;max-width:100%;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.82rem;color:var(--ink-muted);border:1px solid var(--border);}
+.cal-day.empty{border:none;}
+.cal-day.future{opacity:.4;}
+.cal-day.l1{background:var(--day-1);border-color:var(--day-1);color:var(--day-ink);}
+.cal-day.l2{background:var(--day-2);border-color:var(--day-2);color:var(--day-ink);font-weight:600;}
+.cal-day.l3{background:var(--day-3);border-color:var(--day-3);color:var(--day-ink-strong);font-weight:700;}
+.cal-day.today{border:2px solid var(--ink);}
+.cal-legend{display:flex;flex-direction:column;gap:6px;font-size:.8rem;color:var(--ink-muted);}
+.cal-legend div{display:flex;align-items:center;gap:8px;}
+.cal-legend i{width:14px;height:14px;border-radius:50%;flex:none;}
+@media (max-width:480px){
+  .streak-btn{height:36px;padding:0 10px 0 9px;}
+  .lang-switch button{min-width:30px;padding:0 7px;}
+  .topbar-actions{gap:6px;flex:0 1 auto;flex-wrap:wrap;justify-content:flex-end;min-width:0;}
+  .topbar{align-items:flex-start;}
+}
 .lang-switch{display:flex;gap:2px;flex:none;background:var(--surface);border:1px solid var(--border);border-radius:999px;padding:3px;}
 .lang-switch button{height:34px;min-width:38px;padding:0 10px;border:none;border-radius:999px;background:transparent;color:var(--ink-muted);font:inherit;font-size:.78rem;font-weight:700;letter-spacing:.05em;cursor:pointer;}
 .lang-switch button:hover{color:var(--ink);}
@@ -517,6 +555,7 @@ footer.note{font-size:.76rem;color:var(--ink-muted);text-align:center;padding-to
       <div class="title" id="titleBtn" role="button" tabindex="0">Eml<em>ék</em><span class="title-sub"> | запоминание слов</span></div>
       <div class="topbar-actions">
       <div class="lang-switch" id="langSwitch" role="group" aria-label="Язык" hidden></div>
+      <button type="button" class="streak-btn off" id="streakBtn" title="Дни занятий" aria-label="Дни занятий"><svg class="flame" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0011 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 11-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 002.5 2.5z"/></svg><span id="streakCount">0</span></button>
       <div class="icon-group">
         <button class="iconbtn" id="editBtn" title="Наборы слов" aria-label="Наборы слов">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 15a3 3 0 100-6 3 3 0 000 6z"/><path d="M19.4 13.5a1.7 1.7 0 00.34 1.87l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.7 1.7 0 00-1.87-.34 1.7 1.7 0 00-1 1.56V20a2 2 0 11-4 0v-.09a1.7 1.7 0 00-1-1.56 1.7 1.7 0 00-1.87.34l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.7 1.7 0 00.34-1.87 1.7 1.7 0 00-1.56-1H4a2 2 0 110-4h.09a1.7 1.7 0 001.56-1 1.7 1.7 0 00-.34-1.87l-.06-.06a2 2 0 112.83-2.83l.06.06a1.7 1.7 0 001.87.34H10a1.7 1.7 0 001-1.56V4a2 2 0 114 0v.09a1.7 1.7 0 001 1.56 1.7 1.7 0 001.87-.34l.06-.06a2 2 0 112.83 2.83l-.06.06a1.7 1.7 0 00-.34 1.87V10a1.7 1.7 0 001.56 1H20a2 2 0 110 4h-.09a1.7 1.7 0 00-1.56 1z"/></svg>
@@ -565,6 +604,28 @@ footer.note{font-size:.76rem;color:var(--ink-muted);text-align:center;padding-to
     <h2 id="statsTitle">Статистика по словам</h2>
     <div class="stats" id="statsSummary"></div>
     <div class="stats-list" id="statsTable"></div>
+  </div>
+</div>
+
+<div class="overlay" id="streakOverlay" hidden>
+  <div class="modal">
+    <button type="button" class="modal-close" id="closeStreakBtn" title="Закрыть">✕</button>
+    <h2 id="streakTitle">Дни занятий</h2>
+    <div class="streak-nums">
+      <div class="streak-num"><b id="streakNow">0</b><span id="streakNowLabel">дней подряд</span></div>
+      <div class="streak-num"><b id="streakBest">0</b><span id="streakBestLabel">рекорд</span></div>
+    </div>
+    <div class="cal-head">
+      <button type="button" class="cal-nav" id="calPrev" aria-label="Предыдущий месяц">‹</button>
+      <b id="calTitle"></b>
+      <button type="button" class="cal-nav" id="calNext" aria-label="Следующий месяц">›</button>
+    </div>
+    <div class="cal-grid" id="calGrid"></div>
+    <div class="cal-legend">
+      <div><i style="background:var(--day-1)"></i>были занятия</div>
+      <div><i style="background:var(--day-2)"></i>порция на день пройдена</div>
+      <div><i style="background:var(--day-3)"></i>порция пройдена и ошибки разобраны</div>
+    </div>
   </div>
 </div>
 
@@ -1587,12 +1648,19 @@ function accentLooseMatch(answer, typed){
   var base = stripParens(answer);
   var cands = [answer, base].concat(base.split(",").map(function(x){ return x.trim(); }))
     .concat(base.split(/\s+\/\s+/).map(function(x){ return x.trim(); }));
+  if(hasTha(base)) cands = cands.concat(withoutTha(base).split(/\s+\/\s+/));
   if(current && current.kind==="word" && !isGenderPair(current)) cands = cands.concat(otherArticleForms(answer, current.word[1]));
   for(var i=0;i<cands.length;i++){
     if(cands[i] && stripAccents(normalize(cands[i]).replace(/’/g, "'"))===t) return cands[i];
   }
   return null;
 }
+// Greek future "θα πάω": the particle is shown, but typing the form alone is fine
+function withoutTha(s){
+  return String(s).split(/\s+\/\s+/).map(function(x){ return x.trim().replace(/^θα\s+/i, ""); })
+    .filter(Boolean).join(" / ");
+}
+function hasTha(s){ return /(^|\s\/\s)θα\s/i.test(String(s)); }
 function stripParens(s){ return s.replace(/\s*\([^)]*\)\s*/g," ").trim(); }
 function acceptableSet(fullText){
   var base = stripParens(fullText);
@@ -1611,6 +1679,9 @@ function acceptableSet(fullText){
   // "πριν / πριν από": alternatives that are several words are separated by " / "
   if(/\s\/\s/.test(base)){
     base.split(/\s+\/\s+/).forEach(function(part){ part = part.trim(); if(part) set[normalize(part)] = true; });
+  }
+  if(hasTha(base)){
+    withoutTha(base).split(/\s+\/\s+/).forEach(function(part){ if(part) set[normalize(part)] = true; });
   }
   return set;
 }
@@ -2254,6 +2325,7 @@ function markErrorReviewed(entry){
   reviewPatch.daily.reviewedErrors[errKey] = true;
   patchState(reviewPatch);
   updateProgressBar();
+  recordDay();
 }
 function startErrorReview(){
   leaveExpress();
@@ -2605,6 +2677,7 @@ var statsRow = document.getElementById("statsRow");
 var progressFill = document.getElementById("progressFill");
 
 function renderStats(){
+  try{ updateStreakBtn(); }catch(e){}
   var entries = poolEntries();
   var learnedCount = 0;
   entries.forEach(function(e){ if(state.progress[entryProgKey(e)].learned) learnedCount++; });
@@ -3473,6 +3546,7 @@ function finishWordRound(){
     var histPatch = {history:{}};
     histPatch.history[state.daily.date] = state.history[state.daily.date];
     patchState(histPatch);
+    recordDay();
   }
   updateProgressBar();
   renderStats();
@@ -4150,6 +4224,130 @@ titleBtn.onclick = function(){ if(state) renderSummary(titleSummaryIsFinal()); }
 titleBtn.addEventListener("keydown", function(e){
   if((e.key==="Enter" || e.key===" ") && state){ e.preventDefault(); renderSummary(titleSummaryIsFinal()); }
 });
+
+// ---- streak tracker ----
+// Per language: state.streak_fr / state.streak_el = {"YYYY-MM-DD": 1|2|3} (the
+// day rolls over at 3 a.m., see todayStr). 1 = answered at least one word of
+// that language, 2 = today's portion of it is done (nothing left that the
+// session would still offer), 3 = that plus every mistake of the day cleared in
+// the error review. A day's level only goes up. state.history (word counts per
+// day, used for the adaptive portion) is not touched. The "all languages" view
+// merges both languages and counts the older history days as level 1.
+function streakLangs(){
+  var seen = {};
+  Object.keys(state.decks).forEach(function(id){ if(!state.decks[id].disabled) seen[deckLangKey(id)] = true; });
+  return Object.keys(seen).filter(function(l){ return l==="fr" || l==="el"; });
+}
+function dayLevelFor(lang){
+  var d = state.daily;
+  if(!d || d.date!==todayStr() || !d.words) return 0;
+  var ids = Object.keys(state.decks).filter(function(id){ return !state.decks[id].disabled && deckLangKey(id)===lang; });
+  var inLang = function(k){ return ids.some(function(id){ return k.indexOf(id+"::")===0; }); };
+  var keys = Object.keys(d.words).filter(inLang);
+  if(!keys.length) return 0;
+  var t = d.date, leftPinned = 0, leftReg = 0;
+  ids.forEach(function(id){
+    var pinned = !!state.decks[id].pin;
+    state.decks[id].words.forEach(function(w){
+      var key = deckProgKey(id, wordKey(w[0])), p = state.progress[key];
+      if(!p || p.due>t || d.words[key]) return;
+      if(pinned) leftPinned++;
+      else if(!smartOrderOn() || !isNewProg(p)) leftReg++;
+    });
+  });
+  var doneReg = keys.filter(function(k){ var dk = state.decks[k.split("::")[0]]; return !(dk && dk.pin); }).length;
+  var cap = smartOrderOn() ? Math.max(0, portionSize() - doneReg) : leftReg;
+  if(leftPinned + Math.min(leftReg, cap) > 0) return 1;
+  var live = {};
+  ids.forEach(function(id){ state.decks[id].words.forEach(function(w){ live[deckProgKey(id, wordKey(w[0]))] = true; }); });
+  // a mistake on a word since renamed or removed can't be reviewed: skip it
+  var errorsLeft = keys.some(function(k){ return live[k] && !d.cleanWords[k] && !d.reviewedErrors[k]; });
+  return errorsLeft ? 2 : 3;
+}
+function recordDay(){
+  if(!state || !state.daily) return;
+  var day = state.daily.date;
+  streakLangs().forEach(function(l){
+    var lvl = dayLevelFor(l), hk = "streak_"+l;
+    if(!state[hk]) state[hk] = {};
+    if(lvl > (state[hk][day]||0)){
+      state[hk][day] = lvl;
+      var patch = {}; patch[hk] = {}; patch[hk][day] = lvl;
+      patchState(patch);
+    }
+  });
+  updateStreakBtn();
+}
+function streakView(){
+  var f = state.langFilter;
+  if(f==="fr" || f==="el") return state["streak_"+f] || {};
+  var out = {};
+  Object.keys(state.history||{}).forEach(function(day){ if(state.history[day]>0) out[day] = 1; });
+  ["fr","el"].forEach(function(l){
+    var m = state["streak_"+l] || {};
+    Object.keys(m).forEach(function(day){ if(m[day] > (out[day]||0)) out[day] = m[day]; });
+  });
+  return out;
+}
+function streakCounts(){
+  var h = streakView(), today = todayStr();
+  // the current run is still alive while today is unstarted: count from yesterday
+  var cur = 0, d = h[today] ? today : addDays(today, -1);
+  while(h[d]){ cur++; d = addDays(d, -1); }
+  var best = 0, run = 0, prev = null;
+  Object.keys(h).filter(function(k){ return h[k]; }).sort().forEach(function(k){
+    run = (prev && addDays(prev, 1)===k) ? run+1 : 1;
+    if(run>best) best = run;
+    prev = k;
+  });
+  return {cur: cur, best: Math.max(best, cur), today: !!h[today]};
+}
+function updateStreakBtn(){
+  if(!state) return;
+  var c = streakCounts();
+  document.getElementById("streakCount").textContent = c.cur;
+  document.getElementById("streakBtn").classList.toggle("off", !c.today);
+}
+var streakOverlay = document.getElementById("streakOverlay");
+var calMonth = null; // "YYYY-MM" being shown
+var MONTHS_RU = ["Январь","Февраль","Март","Апрель","Май","Июнь","Июль","Август","Сентябрь","Октябрь","Ноябрь","Декабрь"];
+function renderCalendar(){
+  var c = streakCounts();
+  document.getElementById("streakNow").textContent = c.cur;
+  document.getElementById("streakNowLabel").textContent = pluralRu(c.cur, ["день подряд","дня подряд","дней подряд"]);
+  document.getElementById("streakBest").textContent = c.best;
+  var h = streakView(), today = todayStr(), f = state.langFilter;
+  document.getElementById("streakTitle").textContent = "Дни занятий · "+(f==="fr" ? "французский" : f==="el" ? "греческий" : "все языки");
+  var y = Number(calMonth.slice(0,4)), m = Number(calMonth.slice(5,7));
+  document.getElementById("calTitle").textContent = MONTHS_RU[m-1]+" "+y;
+  var first = new Date(y, m-1, 1), days = new Date(y, m, 0).getDate();
+  var lead = (first.getDay()+6)%7; // Monday-first
+  var html = ["Пн","Вт","Ср","Чт","Пт","Сб","Вс"].map(function(dw){ return '<div class="cal-dow">'+dw+'</div>'; }).join("");
+  for(var i=0;i<lead;i++) html += '<div class="cal-day empty"></div>';
+  for(var dd=1; dd<=days; dd++){
+    var key = calMonth+"-"+String(dd).padStart(2,"0");
+    var cls = "cal-day"+(h[key] ? " l"+h[key] : "")+(key===today ? " today" : "")+(key>today ? " future" : "");
+    html += '<div class="'+cls+'">'+dd+'</div>';
+  }
+  document.getElementById("calGrid").innerHTML = html;
+  document.getElementById("calNext").disabled = calMonth >= today.slice(0,7);
+}
+function shiftMonth(n){
+  var y = Number(calMonth.slice(0,4)), m = Number(calMonth.slice(5,7)) - 1 + n;
+  var dt = new Date(y, m, 1);
+  calMonth = dt.getFullYear()+"-"+String(dt.getMonth()+1).padStart(2,"0");
+  renderCalendar();
+}
+document.getElementById("streakBtn").onclick = function(){
+  if(!state) return;
+  calMonth = todayStr().slice(0,7);
+  renderCalendar();
+  streakOverlay.hidden = false;
+};
+document.getElementById("calPrev").onclick = function(){ shiftMonth(-1); };
+document.getElementById("calNext").onclick = function(){ shiftMonth(1); };
+document.getElementById("closeStreakBtn").onclick = function(){ streakOverlay.hidden = true; };
+streakOverlay.addEventListener("click", function(e){ if(e.target===streakOverlay) streakOverlay.hidden = true; });
 
 var statsOverlay = document.getElementById("statsOverlay");
 document.getElementById("closeStatsBtn").onclick = function(){ statsOverlay.hidden = true; };

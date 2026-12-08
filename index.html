@@ -1842,6 +1842,11 @@ function deckIdsPinnedFirst(){
   return ids.filter(function(id){ return state.decks[id].pin; })
     .concat(ids.filter(function(id){ return !state.decks[id].pin; }));
 }
+// deck picker order: pinned decks first, then by name
+function deckNameCmp(x,y){
+  var px = state.decks[x].pin ? 0 : 1, py = state.decks[y].pin ? 0 : 1;
+  return px-py || state.decks[x].name.localeCompare(state.decks[y].name, "ru");
+}
 function enabledDeckIds(){
   var f = state.langFilter;
   return deckIdsPinnedFirst().filter(function(id){
@@ -2111,7 +2116,7 @@ function pickHotDeck(exclude){
 }
 // The deck after the current scope in the picker's (alphabetical) order.
 function nextDeckAfterScope(){
-  var ids = enabledDeckIds().slice().sort(function(x,y){ return state.decks[x].name.localeCompare(state.decks[y].name, "ru"); });
+  var ids = enabledDeckIds().slice().sort(deckNameCmp);
   var scope = activeDeckIds();
   if(ids.length<2) return null;
   var idx = -1;
@@ -2186,17 +2191,24 @@ function buildDueQueue(){
   // Smart order: never-answered words wait for the "new words" button; the
   // most overdue started words come first, then words still in learning; only
   // one portion per scope per day, shuffled inside each mini-batch.
-  var t1 = [], t2 = [];
+  // Words of pinned decks (pin:true) are always due today, new ones included,
+  // and come first; they don't eat into the daily portion.
+  var tp = [], t1 = [], t2 = [];
   due.forEach(function(e){
     var p = state.progress[entryProgKey(e)];
+    if(state.decks[e.deckId].pin){ tp.push(e); return; }
     if(isNewProg(p)) return;
     if(p.box>=2){ e._o = daysBetween(p.due, t) + Math.random()*3; t1.push(e); } else t2.push(e);
   });
   t1.sort(function(a,b){ return b._o-a._o; });
   var ordered = t1.concat(shuffle(t2));
-  var cap = Math.max(0, portionSize() + portionBonus() - dailyWordsInScope().length);
+  var doneRegular = dailyWordsInScope().filter(function(k){
+    var d = state.decks[k.split("::")[0]]; return !(d && d.pin);
+  }).length;
+  var cap = Math.max(0, portionSize() + portionBonus() - doneRegular);
   var take = ordered.slice(0, cap);
   portionHidden = ordered.length - take.length;
+  take = tp.concat(take);
   var out = [];
   for(var i=0;i<take.length;i+=BATCH_SIZE) out = out.concat(shuffle(take.slice(i, i+BATCH_SIZE)));
   return out;
@@ -3778,6 +3790,26 @@ function startSession(){
   }
   if(!state.daily.cleanWords) state.daily.cleanWords = {};
   if(!state.daily.reviewedErrors) state.daily.reviewedErrors = {};
+  // Pinned decks (e.g. "Греческий: главное") with words waiting: once a day the
+  // session starts on them, whatever was picked before.
+  if(state.pinDay !== todayStr()){
+    var pinned = enabledDeckIds().filter(function(id){
+      if(!state.decks[id].pin) return false;
+      var h = deckHeat(id);
+      return h.fresh+h.t1+h.t2 > 0;
+    });
+    state.pinDay = todayStr();
+    patchState({pinDay: state.pinDay});
+    if(pinned.length){
+      var pickId = pinned.length===1 ? pinned[0] : "__some__";
+      state.activeDeck = pickId; state.activeSet = pinned.length===1 ? [] : pinned;
+      patchState({activeDeck: state.activeDeck, activeSet: state.activeSet});
+      dailyTarget = {};
+      deckPickerBtn.textContent = deckPickerLabel();
+      state.daily.autoPicked = true;
+      patchState({daily:{date: state.daily.date, autoPicked: true}});
+    }
+  }
   // First open of the day (nothing answered yet): start on a hot topic, not on
   // everything. Anything picked by hand later stays put.
   if(smartOrderOn() && !state.daily.autoPicked && Object.keys(state.daily.words).length===0){
@@ -3889,7 +3921,7 @@ function renderDeckMenu(){
   var chosen = activeDeckIds();
   deckMenu.innerHTML =
     '<label class="deck-menu-all"><input type="checkbox" id="deckAllCb"> Всё вместе</label><hr>'+
-    all.slice().sort(function(x,y){ return state.decks[x].name.localeCompare(state.decks[y].name, "ru"); }).map(function(id){
+    all.slice().sort(deckNameCmp).map(function(id){
       return '<label><input type="checkbox" class="deck-cb" value="'+id+'"'+(chosen.indexOf(id)!==-1?' checked':'')+'> '+state.decks[id].name+'</label>';
     }).join("")+
     '<hr><label class="deck-menu-smart" title="Порция в день, горячие темы, новые слова по кнопке"><input type="checkbox" id="smartCb"'+(smartOrderOn()?' checked':'')+'> Умный порядок</label>'+

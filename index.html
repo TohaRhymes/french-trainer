@@ -3848,6 +3848,7 @@ function updateFooterNote(){
   } else f.hidden = true;
 }
 
+var autoScopeDone = false;
 function startSession(){
   leaveExpress();
   freePractice = false;
@@ -3864,19 +3865,29 @@ function startSession(){
   }
   if(!state.daily.cleanWords) state.daily.cleanWords = {};
   if(!state.daily.reviewedErrors) state.daily.reviewedErrors = {};
-  // Pinned decks (e.g. "Греческий: главное") with words waiting: once a day the
-  // session starts on them, whatever was picked before.
-  if(state.pinDay !== todayStr()){
+  // On every page load (once): pinned decks (e.g. "Греческий: главное") that
+  // still have words waiting today are picked first; once they are done, a
+  // "whole language / everything" scope gives way to a hot topic. A deck
+  // chosen by hand stays put.
+  if(smartOrderOn() && !autoScopeDone){
+    autoScopeDone = true;
     var pinned = enabledDeckIds().filter(function(id){
       if(!state.decks[id].pin) return false;
       var h = deckHeat(id);
       return h.fresh+h.t1+h.t2 > 0;
     });
-    state.pinDay = todayStr();
-    patchState({pinDay: state.pinDay});
+    var cur = activeDeckIds();
+    var curIsPinned = cur.length && cur.every(function(id){ return state.decks[id] && state.decks[id].pin; });
+    var target = null;
     if(pinned.length){
-      var pickId = pinned.length===1 ? pinned[0] : "__some__";
-      state.activeDeck = pickId; state.activeSet = pinned.length===1 ? [] : pinned;
+      if(!(cur.length===pinned.length && pinned.every(function(id){ return cur.indexOf(id)>=0; }))) target = pinned;
+    } else if(state.activeDeck==="__all__" || curIsPinned){
+      var hot = pickHotDeck(null);
+      if(hot) target = [hot];
+    }
+    if(target){
+      state.activeDeck = target.length===1 ? target[0] : "__some__";
+      state.activeSet = target.length===1 ? [] : target;
       patchState({activeDeck: state.activeDeck, activeSet: state.activeSet});
       dailyTarget = {};
       deckPickerBtn.textContent = deckPickerLabel();

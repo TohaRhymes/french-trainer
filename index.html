@@ -1585,7 +1585,8 @@ function stripAccents(s){ return s.normalize("NFD").replace(/[\u0300-\u036f]/g,"
 function accentLooseMatch(answer, typed){
   var t = stripAccents(normalize(typed).replace(/’/g, "'"));
   var base = stripParens(answer);
-  var cands = [answer, base].concat(base.split(",").map(function(x){ return x.trim(); }));
+  var cands = [answer, base].concat(base.split(",").map(function(x){ return x.trim(); }))
+    .concat(base.split(/\s+\/\s+/).map(function(x){ return x.trim(); }));
   if(current && current.kind==="word" && !isGenderPair(current)) cands = cands.concat(otherArticleForms(answer, current.word[1]));
   for(var i=0;i<cands.length;i++){
     if(cands[i] && stripAccents(normalize(cands[i]).replace(/’/g, "'"))===t) return cands[i];
@@ -1606,6 +1607,10 @@ function acceptableSet(fullText){
   var parts = base.split(",").map(function(p){ return p.trim(); }).filter(Boolean);
   if(parts.every(function(p){ return p.indexOf(" ")===-1; })){
     parts.forEach(function(part){ if(part.charAt(0)!=="-") set[normalize(part)] = true; });
+  }
+  // "πριν / πριν από": alternatives that are several words are separated by " / "
+  if(/\s\/\s/.test(base)){
+    base.split(/\s+\/\s+/).forEach(function(part){ part = part.trim(); if(part) set[normalize(part)] = true; });
   }
   return set;
 }

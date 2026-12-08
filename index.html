@@ -1259,7 +1259,7 @@ async function pullSharedDecks(st){
     st.decks[d.id] = body;
     // a deck that shows up after the user already had others starts tomorrow,
     // so a new deck doesn't flood today's queue
-    var off = (isNew && hadDecks) ? 1 : 0;
+    var off = (isNew && hadDecks && !body.pin) ? 1 : 0;
     body.words.forEach(function(w){
       var key = deckProgKey(d.id, wordKey(w[0]));
       if(!st.progress[key]){
@@ -1831,9 +1831,15 @@ function wordKind(deck, w){
 // keeps the word's box.
 function isGenderPair(e){ return e.kind==="word" && typeof e.word[2]==="string" && e.word[2]!==""; }
 
+// decks marked pin:true (e.g. the core-verbs deck) always come first
+function deckIdsPinnedFirst(){
+  var ids = Object.keys(state.decks);
+  return ids.filter(function(id){ return state.decks[id].pin; })
+    .concat(ids.filter(function(id){ return !state.decks[id].pin; }));
+}
 function enabledDeckIds(){
   var f = state.langFilter;
-  return Object.keys(state.decks).filter(function(id){
+  return deckIdsPinnedFirst().filter(function(id){
     if(state.decks[id].disabled) return false;
     return !f || f==="__all__" || deckLangKey(id)===f;
   });
@@ -4136,7 +4142,7 @@ function renderCatalogList(){
 
 function renderOwnDecksList(){
   var ownList = document.getElementById("ownDecksList");
-  ownList.innerHTML = Object.keys(state.decks).map(function(id){
+  ownList.innerHTML = deckIdsPinnedFirst().map(function(id){
     var d = state.decks[id];
     var on = !d.disabled;
     return '<label style="display:flex;align-items:center;gap:8px;padding:8px 2px;border-bottom:1px solid var(--border);">'+
